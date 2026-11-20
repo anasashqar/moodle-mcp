@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: moodle-remote-mcp
+    name: moodle-mcp
     runtime: docker
     plan: free
     healthCheckPath: /health
