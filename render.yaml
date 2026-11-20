@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: moodle-remote-mcp
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: MOODLE_URL
+        sync: false
+      - key: MOODLE_TOKEN
+        sync: false
+      - key: MOODLE_TIMEZONE
+        value: Asia/Gaza
+      - key: MCP_SECRET
+        sync: false
