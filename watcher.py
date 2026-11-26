@@ -14,19 +14,22 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import html as htmllib
 import json
 import logging
 import os
+import re
 import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
+from bs4 import BeautifulSoup
 import httpx
 from moodle_mcp import data, fmt, timeutil
 from moodle_mcp.app import app
 from moodle_mcp.client import MoodleError
-from moodle_mcp.html import clean_inline, to_text
+from moodle_mcp.html import clean_inline, resolve_mlang, to_text
 
 log = logging.getLogger("moodle_watcher")
 
@@ -54,11 +57,163 @@ _TYPE_AR = {
     "folder": "مجلد",
     "url": "رابط/محاضرة",
     "page": "صفحة",
-    "label": "ملاحظة/قسم",
+    "label": "ملاحظة",
     "forum": "منتدى",
     "choice": "استطلاع",
     "book": "كتاب",
 }
+_NEW_LABEL_AR = {
+    "assign": "واجب جديد",
+    "quiz": "اختبار جديد",
+    "resource": "ملف جديد",
+    "folder": "مجلد جديد",
+    "url": "محاضرة/رابط جديد",
+    "page": "صفحة جديدة",
+    "label": "ملاحظة جديدة",
+    "forum": "منتدى جديد",
+    "choice": "استطلاع جديد",
+    "book": "كتاب جديد",
+}
+_DATE_LABEL_AR = {
+    "opens": "يفتح",
+    "opened": "فُتح",
+    "closes": "يغلق",
+    "closed": "أُغلق",
+    "due": "آخر موعد",
+    "cut-off": "الإغلاق النهائي",
+    "cutoff": "الإغلاق النهائي",
+    "date": "الموعد",
+}
+_WEEKDAYS_AR = (
+    "الإثنين",
+    "الثلاثاء",
+    "الأربعاء",
+    "الخميس",
+    "الجمعة",
+    "السبت",
+    "الأحد",
+)
+
+
+def _course_url(course_id: int) -> str | None:
+    base = os.environ.get("MOODLE_URL", "").strip().rstrip("/")
+    return f"{base}/course/view.php?id={course_id}" if base else None
+
+
+def _ensure_tz() -> None:
+    tz_name = os.environ.get("MOODLE_TIMEZONE", "Asia/Gaza").strip()
+    if tz_name:
+        timeutil.set_timezone(tz_name)
+
+
+def _fmt_time_ar(dt: Any) -> str:
+    h24 = dt.hour
+    suffix = "ص" if h24 < 12 else "م"
+    h12 = h24 % 12 or 12
+    return f"{h12}:{dt.minute:02d} {suffix}"
+
+
+def _fmt_dt_ar(ts: int | float | None) -> str:
+    if not ts or int(ts) <= 0:
+        return "—"
+    _ensure_tz()
+    dt = timeutil.to_dt(ts)
+    day_name = _WEEKDAYS_AR[dt.weekday()]
+    now_dt = timeutil.now()
+    date_part = f"{dt.day:02d}/{dt.month:02d}" if dt.year == now_dt.year else f"{dt.day:02d}/{dt.month:02d}/{dt.year}"
+    return f"{day_name} {date_part} · {_fmt_time_ar(dt)}"
+
+
+def _fmt_dates_block(dates: list[tuple[str, int]]) -> str:
+    if not dates:
+        return ""
+    _ensure_tz()
+    # Compact same-day Opens + Closes (typical for timed exams)
+    if len(dates) == 2:
+        l0, ts0 = dates[0]
+        l1, ts1 = dates[1]
+        if l0.strip().lower() in ("opens", "opened") and l1.strip().lower() in ("closes", "closed"):
+            dt0, dt1 = timeutil.to_dt(ts0), timeutil.to_dt(ts1)
+            if dt0.date() == dt1.date():
+                day_name = _WEEKDAYS_AR[dt0.weekday()]
+                now_dt = timeutil.now()
+                date_part = (
+                    f"{dt0.day:02d}/{dt0.month:02d}"
+                    if dt0.year == now_dt.year
+                    else f"{dt0.day:02d}/{dt0.month:02d}/{dt0.year}"
+                )
+                return f"الموعد: {day_name} {date_part} ({_fmt_time_ar(dt0)} – {_fmt_time_ar(dt1)})"
+
+    parts: list[str] = []
+    for lbl, ts in dates:
+        lbl_ar = _DATE_LABEL_AR.get(lbl.strip().lower(), lbl.strip())
+        parts.append(f"{lbl_ar}: {_fmt_dt_ar(ts)}")
+    return "\n".join(parts)
+
+
+def _html_to_clean_lines(raw_html: str | None) -> str:
+    if not raw_html:
+        return ""
+    text = resolve_mlang(str(raw_html))
+    if "<" in text:
+        soup = BeautifulSoup(text, "html.parser")
+        for tag in soup(["script", "style"]):
+            tag.decompose()
+        for br in soup.find_all("br"):
+            br.replace_with("\n")
+        for ol in soup.find_all("ol"):
+            for idx, li in enumerate(ol.find_all("li", recursive=False), start=1):
+                li.insert(0, f"{idx}. ")
+        for ul in soup.find_all("ul"):
+            for li in ul.find_all("li", recursive=False):
+                li.insert(0, "• ")
+        for block in soup.find_all(["p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr"]):
+            block.insert_before("\n")
+            block.insert_after("\n")
+        text = soup.get_text(" ")
+    text = htmllib.unescape(text).replace("\xa0", " ")
+    lines: list[str] = []
+    for raw_line in text.splitlines():
+        cleaned = re.sub(r"[ \t]+", " ", raw_line).strip()
+        if cleaned:
+            lines.append(cleaned)
+    return "\n".join(lines)
+
+
+def _truncate_ar(text: str, max_chars: int) -> str:
+    if len(text) <= max_chars:
+        return text
+    cut = text[:max_chars]
+    # Prefer breaking at a newline, otherwise at a space
+    nl = cut.rfind("\n")
+    if nl >= int(max_chars * 0.55):
+        cut = cut[:nl]
+    else:
+        sp = cut.rfind(" ")
+        if sp >= int(max_chars * 0.65):
+            cut = cut[:sp]
+    return cut.rstrip(" ،,.:;-") + "…"
+
+
+def _format_desc(raw_html: str | None, *, title_to_skip: str = "", max_chars: int = 300) -> str:
+    cleaned = _html_to_clean_lines(raw_html)
+    if not cleaned:
+        return ""
+    norm = lambda s: re.sub(r"[\W_]+", "", s, flags=re.UNICODE).lower()
+    if title_to_skip and norm(cleaned) == norm(title_to_skip):
+        return ""
+    return _truncate_ar(cleaned, max_chars)
+
+
+def _cap_utf8(text: str, max_bytes: int = 3500) -> str:
+    raw = text.encode("utf-8")
+    if len(raw) <= max_bytes:
+        return text
+    cut = raw[: max_bytes - 4].decode("utf-8", errors="ignore")
+    nl = cut.rfind("\n")
+    if nl > len(cut) // 2:
+        cut = cut[:nl]
+    return cut.rstrip() + "\n…"
 
 
 def _cfg() -> tuple[str, str, str, int]:
@@ -151,19 +306,22 @@ async def send_ntfy(
     text: str,
     title: str = "المودل — تحديث جديد",
     priority: int = 3,
+    click_url: str | None = None,
 ) -> tuple[bool, str]:
     """Send an instant push notification via ntfy.sh using JSON (full UTF-8/Arabic + Markdown)."""
     _, _, topic, _ = _cfg()
     if not topic:
         return False, "NTFY_TOPIC is not set"
     server_url = os.environ.get("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
-    payload = {
+    payload: dict[str, Any] = {
         "topic": topic,
         "title": title,
-        "message": text,
+        "message": _cap_utf8(text),
         "priority": priority,
         "markdown": True,
     }
+    if click_url:
+        payload["click"] = click_url
     async with httpx.AsyncClient(timeout=20.0) as client:
         resp = await client.post(server_url, json=payload)
         info = f"HTTP {resp.status_code}: {resp.text[:200]}"
@@ -177,12 +335,13 @@ async def send_all(
     text: str,
     title: str = "المودل — تحديث جديد",
     priority: int = 3,
+    click_url: str | None = None,
 ) -> dict[str, Any]:
     """Deliver alert to all configured channels (ntfy and/or WhatsApp)."""
     phone, apikey, topic, _ = _cfg()
     results: dict[str, Any] = {}
     if topic:
-        ok, info = await send_ntfy(text, title=title, priority=priority)
+        ok, info = await send_ntfy(text, title=title, priority=priority, click_url=click_url)
         results["ntfy"] = {"ok": ok, "info": info}
     if phone and apikey:
         wa_text = f"*{title}*\n\n" + text.replace("**", "*")
@@ -217,7 +376,7 @@ async def _check_course(
     since: int,
     prev_snap: dict[str, Any] | None,
     userid: int,
-) -> tuple[list[str], dict[str, Any]]:
+) -> tuple[list[str], dict[str, Any], str | None]:
     sections = await data.contents(course_id)
     mods = data.mods_from_contents(course_id, sections)
     by_cmid = {m.cmid: m for m in mods}
@@ -237,44 +396,60 @@ async def _check_course(
     )
 
     events: list[str] = []
+    event_urls: list[str] = []
     if prev_snap is None:
         # First baseline run: don't alert existing items
-        return events, new_snap
+        return events, new_snap, None
 
     new_cmids: set[int] = set()
     # 1) Snapshot diff: added, removed, renamed, date-changed, description-changed, new files
     for m in mods:
         key = str(m.cmid)
         t_ar = _TYPE_AR.get(m.modname, m.modname)
+        new_lbl = _NEW_LABEL_AR.get(m.modname, f"{t_ar} جديد")
         is_urgent = m.modname in ("assign", "quiz")
+        desc_limit = 650 if is_urgent else 260
         if key not in prev_snap:
             new_cmids.add(m.cmid)
-            extra = ""
-            if m.dates:
-                extra = " (" + " | ".join(f"{lbl}: {timeutil.fmt_short(ts)}" for lbl, ts in m.dates) + ")"
-            if m.description:
-                snippet = to_text(m.description, max_chars=140)
-                if snippet:
-                    extra += f"\n  {snippet}"
             prefix = "⚠️ " if is_urgent else "• "
-            events.append(f"{prefix}**{t_ar} جديد:** {m.name}{extra}")
+            lines = [f"{prefix}**{new_lbl}:** {m.name}"]
+            dates_block = _fmt_dates_block(m.dates)
+            if dates_block:
+                lines.append(dates_block)
+            snippet = _format_desc(m.description, title_to_skip=m.name, max_chars=desc_limit)
+            if snippet:
+                lines.append(snippet)
+            events.append("\n".join(lines))
+            if m.url:
+                event_urls.append(m.url)
         else:
             old = prev_snap[key]
             if m.name != old.get("name"):
                 events.append(f"• **تغيير اسم {t_ar}:** {old.get('name')} ← {m.name}")
+                if m.url:
+                    event_urls.append(m.url)
             if [[lbl, ts] for lbl, ts in m.dates] != old.get("dates"):
-                dates_str = " | ".join(f"{lbl}: {timeutil.fmt_short(ts)}" for lbl, ts in m.dates) or "أُزيلت التواريخ"
+                dates_block = _fmt_dates_block(m.dates) or "أُزيلت التواريخ"
                 prefix = "⚠️ " if is_urgent else "• "
-                events.append(f"{prefix}**تعديل موعد {t_ar} ({m.name}):** {dates_str}")
+                events.append(f"{prefix}**تعديل موعد {t_ar} — {m.name}**\n{dates_block}")
+                if m.url:
+                    event_urls.append(m.url)
             elif _desc_sig(m.description) != old.get("desc_hash"):
-                snippet = to_text(m.description, max_chars=140)
-                events.append(f"• **تعديل وصف {t_ar} ({m.name}):** {snippet}")
+                snippet = _format_desc(m.description, title_to_skip=m.name, max_chars=desc_limit)
+                if snippet:
+                    events.append(f"• **تعديل وصف {t_ar} — {m.name}**\n{snippet}")
+                else:
+                    events.append(f"• **تعديل وصف {t_ar}:** {m.name}")
+                if m.url:
+                    event_urls.append(m.url)
 
             old_files = set(old.get("files") or [])
             for f in m.files:
                 sig = f"{f.get('filename')}|{f.get('timemodified')}"
                 if sig not in old_files:
                     events.append(f"• **ملف جديد:** {f.get('filename')} ({fmt.size(f.get('filesize'))}) — {m.name}")
+                    if m.url:
+                        event_urls.append(m.url)
 
     for cmid_str, old in prev_snap.items():
         if int(cmid_str) not in by_cmid:
@@ -295,7 +470,9 @@ async def _check_course(
                 continue
             labels = "، ".join(_AREA_AR.get(a, a) for a in areas)
             t_ar = _TYPE_AR.get(m.modname, m.modname)
-            events.append(f"• **تحديث {t_ar} ({m.name}):** {labels}")
+            events.append(f"• **تحديث {t_ar} — {m.name}:** {labels}")
+            if m.url:
+                event_urls.append(m.url)
 
     # 3) Forum posts & announcements
     forum_list = forums if isinstance(forums, list) else []
@@ -314,10 +491,13 @@ async def _check_course(
                 subj = clean_inline(d.get("subject"))
                 who = clean_inline(d.get("userfullname"))
                 if created > since:
-                    snippet = to_text(d.get("message"), max_chars=180)
-                    events.append(f"• **إعلان ({clean_inline(f.get('name'))}):** {subj} — {who}\n  {snippet}")
+                    snippet = _format_desc(d.get("message"), title_to_skip=subj, max_chars=500)
+                    line = f"• **إعلان جديد:** {subj} — {who}"
+                    if snippet:
+                        line += f"\n{snippet}"
+                    events.append(line)
                 elif modified > since:
-                    events.append(f"• **رد جديد ({clean_inline(f.get('name'))}):** {subj}")
+                    events.append(f"• **رد جديد في المنتدى:** {subj}")
 
     # 4) Grades & teacher feedback
     if isinstance(grades, dict):
@@ -325,13 +505,14 @@ async def _check_course(
             for it in ug.get("gradeitems") or []:
                 graded = int(it.get("gradedategraded") or 0)
                 if graded > since and it.get("itemtype") not in ("course", "category") and it.get("graderaw") is not None:
-                    fb = to_text(it.get("feedback"), max_chars=160)
-                    line = f"🎯 **علامة ({clean_inline(it.get('itemname'))}):** {clean_inline(it.get('gradeformatted'))}"
+                    fb = _format_desc(it.get("feedback"), max_chars=260)
+                    line = f"🎯 **علامة جديدة — {clean_inline(it.get('itemname'))}:** {clean_inline(it.get('gradeformatted'))}"
                     if fb:
-                        line += f"\n  ملاحظة: {fb}"
+                        line += f"\nملاحظة: {fb}"
                     events.append(line)
 
-    return events, new_snap
+    click_url = event_urls[0] if len(set(event_urls)) == 1 else _course_url(course_id)
+    return events, new_snap, click_url
 
 
 async def _check_notifications_and_messages(
@@ -365,10 +546,10 @@ async def _check_notifications_and_messages(
                 new_notif_ids.add(nid)
                 if not is_first_run:
                     subj = clean_inline(n.get("subject"))
-                    body = to_text(n.get("smallmessage") or n.get("fullmessage"), max_chars=200)
+                    body = _format_desc(n.get("smallmessage") or n.get("fullmessage"), title_to_skip=subj, max_chars=300)
                     line = f"• **{subj}**"
-                    if body and body != subj:
-                        line += f"\n  {body}"
+                    if body:
+                        line += f"\n{body}"
                     notif_lines.append(line)
 
     new_msg_ts = dict(last_msg_ts)
@@ -389,8 +570,8 @@ async def _check_notifications_and_messages(
                         clean_inline(m.get("fullname")) for m in c.get("members") or [] if m.get("id") != userid
                     )
                     sender = clean_inline(c.get("name")) or members or "مدرس"
-                    txt = to_text(last.get("text"), max_chars=280)
-                    msg_lines.append(f"✉️ **{sender}:**\n  {txt}")
+                    txt = _format_desc(last.get("text"), max_chars=450)
+                    msg_lines.append(f"✉️ **{sender}:**\n{txt}")
 
     return notif_lines, msg_lines, new_notif_ids, new_msg_ts
 
@@ -421,16 +602,16 @@ async def _check_upcoming_reminders(
             if diff <= window_sec and key not in new_reminded:
                 new_reminded.add(key)
                 hrs = max(1, round(diff / 3600))
-                lines.append(
-                    f"⚠️ **بعد ~{hrs} ساعة:** {ev_name}"
-                    + (f" — {course_name}" if course_name else "")
-                    + f" ({timeutil.fmt_short(ts)})"
-                )
+                line = f"⚠️ **بعد ~{hrs} ساعة:** {ev_name}"
+                if course_name:
+                    line += f" — {course_name}"
+                line += f"\nالموعد: {_fmt_dt_ar(ts)}"
+                lines.append(line)
     return lines, new_reminded
 
 
 async def run_check_once(send_startup_ping: bool = False) -> dict[str, Any]:
-    """Run one full check of Moodle and push WhatsApp notifications if anything changed."""
+    """Run one full check of Moodle and push notifications if anything changed."""
     state = _load_state()
     is_first_run = not bool(state.get("initialized"))
     now = int(time.time())
@@ -444,15 +625,15 @@ async def run_check_once(send_startup_ping: bool = False) -> dict[str, Any]:
     last_msg_ts: dict[str, int] = state.get("last_msg_ts") or {}
     reminded: set[str] = set(state.get("reminded") or [])
 
-    async def safe_course(c: Any) -> tuple[Any, list[str], dict[str, Any] | None]:
+    async def safe_course(c: Any) -> tuple[Any, list[str], dict[str, Any] | None, str | None]:
         try:
-            ev, snap = await _check_course(
+            ev, snap, url = await _check_course(
                 c.id, c.title, last_check, snapshots.get(str(c.id)) if not is_first_run else None, userid
             )
-            return c, ev, snap
+            return c, ev, snap, url
         except MoodleError as exc:
             log.warning("Course check failed for %s: %s", c.title, exc)
-            return c, [], None
+            return c, [], None, None
 
     course_results, (notif_lines, msg_lines, new_notif_ids, new_msg_ts), (rem_lines, new_reminded) = (
         await asyncio.gather(
@@ -462,21 +643,20 @@ async def run_check_once(send_startup_ping: bool = False) -> dict[str, Any]:
         )
     )
 
-    sections_out: list[str] = []
-    updated_courses: list[str] = []
-    for c, ev, snap in course_results:
+    course_updates: list[tuple[str, list[str], str | None]] = []
+    for c, ev, snap, url in course_results:
         if snap is not None:
             snapshots[str(c.id)] = snap
         if ev:
-            updated_courses.append(c.title)
-            sections_out.append(f"**{c.title}**\n" + "\n".join(ev))
+            course_updates.append((c.title, ev, url))
 
+    extra_sections: list[str] = []
     if msg_lines:
-        sections_out.append("**رسائل المودل**\n" + "\n".join(msg_lines))
+        extra_sections.append("**رسائل المودل**\n" + "\n\n".join(msg_lines))
     if notif_lines:
-        sections_out.append("**إشعارات المودل**\n" + "\n".join(notif_lines))
+        extra_sections.append("**إشعارات المودل**\n" + "\n\n".join(notif_lines))
     if rem_lines and not is_first_run:
-        sections_out.append("**مواعيد قريبة**\n" + "\n".join(rem_lines))
+        extra_sections.append("**مواعيد قريبة**\n" + "\n\n".join(rem_lines))
 
     # Persist updated state
     state.update(
@@ -501,26 +681,41 @@ async def run_check_once(send_startup_ping: bool = False) -> dict[str, Any]:
             )
         return {"status": "initialized", "courses": len(courses), "sent": send_startup_ping, "channels": active_channels()}
 
-    if sections_out:
-        message = "\n\n".join(sections_out)
+    if course_updates or extra_sections:
+        single_course_only = len(course_updates) == 1 and not extra_sections
+        click_url: str | None = None
+        if single_course_only:
+            c_title, ev, click_url = course_updates[0]
+            # Course name goes in notification title only (never duplicated in body)
+            message = "\n\n".join(ev)
+        else:
+            sections_out = [f"**{c_title}**\n" + "\n\n".join(ev) for c_title, ev, _ in course_updates]
+            sections_out.extend(extra_sections)
+            message = "\n\n".join(sections_out)
+
         # Smart title & priority based on content urgency
-        has_urgent = bool(rem_lines) or any("⚠️" in s for s in sections_out)
-        has_grade_or_msg = bool(msg_lines) or any("🎯" in s for s in sections_out)
-        if has_urgent:
+        has_urgent = bool(rem_lines and not is_first_run) or ("⚠️" in message)
+        has_grade_or_msg = bool(msg_lines) or ("🎯" in message)
+        if single_course_only:
+            c_title = course_updates[0][0]
+            if has_urgent:
+                title = f"⚠️ {c_title} — موعد أو اختبار"
+                priority = 4
+            else:
+                title = f"المودل · {c_title}"
+                priority = 4 if has_grade_or_msg else 3
+        elif has_urgent:
             title = "⚠️ المودل — موعد أو اختبار مهم"
             priority = 5 if any("بعد ~1" in s or "بعد ~2" in s for s in rem_lines) else 4
-        elif len(updated_courses) == 1 and not msg_lines and not notif_lines:
-            title = f"المودل · {updated_courses[0]}"
-            priority = 4 if has_grade_or_msg else 3
-        elif msg_lines and not updated_courses:
+        elif msg_lines and not course_updates:
             title = "✉️ رسالة جديدة في المودل"
             priority = 4
         else:
-            title = f"المودل — تحديث جديد ({timeutil.fmt_short(now)})"
+            title = f"المودل — تحديث جديد ({_fmt_dt_ar(now)})"
             priority = 4 if has_grade_or_msg else 3
 
-        delivery = await send_all(message, title=title, priority=priority)
-        return {"status": "notified", "updates": len(sections_out), "delivery": delivery}
+        delivery = await send_all(message, title=title, priority=priority, click_url=click_url)
+        return {"status": "notified", "updates": len(course_updates) + len(extra_sections), "delivery": delivery}
 
     return {"status": "no_changes", "courses": len(courses), "channels": active_channels()}
 
@@ -532,6 +727,7 @@ async def watcher_loop() -> None:
         return
 
     _, _, _, interval_min = _cfg()
+    ping_on_start = os.environ.get("SEND_STARTUP_PING", "").strip().lower() in ("1", "true", "yes")
     log.info("Moodle watcher started (interval: %d min, channels: %s).", interval_min, active_channels())
 
     # Short initial delay so server startup finishes cleanly
@@ -539,7 +735,7 @@ async def watcher_loop() -> None:
     first = True
     while True:
         try:
-            res = await run_check_once(send_startup_ping=first)
+            res = await run_check_once(send_startup_ping=first and ping_on_start)
             log.info("Watcher check result: %s", res)
             first = False
         except Exception as exc:
