@@ -26,6 +26,7 @@ from urllib.parse import urlencode
 
 from bs4 import BeautifulSoup
 import httpx
+import moodle_session
 from moodle_mcp import data, fmt, timeutil
 from moodle_mcp.app import app
 from moodle_mcp.client import MoodleError
@@ -220,14 +221,14 @@ def _cfg() -> tuple[str, str, str, int]:
     phone = os.environ.get("WHATSAPP_PHONE", "").strip()
     apikey = os.environ.get("CALLMEBOT_APIKEY", "").strip()
     ntfy_topic = os.environ.get("NTFY_TOPIC", "").strip().strip("/")
-    interval_min = max(5, int(os.environ.get("WATCH_INTERVAL_MIN", "15")))
+    interval_min = max(60, int(os.environ.get("WATCH_INTERVAL_MIN", "60")))  # pages are heavier than API calls
     return phone, apikey, ntfy_topic, interval_min
 
 
 def is_enabled() -> bool:
     phone, apikey, ntfy_topic, _ = _cfg()
     has_channel = bool((phone and apikey) or ntfy_topic)
-    return bool(has_channel and os.environ.get("MOODLE_URL") and os.environ.get("MOODLE_TOKEN"))
+    return bool(has_channel and moodle_session.is_configured())
 
 
 def active_channels() -> list[str]:
@@ -612,6 +613,7 @@ async def _check_upcoming_reminders(
 
 async def run_check_once(send_startup_ping: bool = False) -> dict[str, Any]:
     """Run one full check of Moodle and push notifications if anything changed."""
+    moodle_session.RESOLVE_FILES.set(False)
     state = _load_state()
     is_first_run = not bool(state.get("initialized"))
     now = int(time.time())
@@ -720,11 +722,19 @@ async def run_check_once(send_startup_ping: bool = False) -> dict[str, Any]:
     return {"status": "no_changes", "courses": len(courses), "channels": active_channels()}
 
 
+def _is_quiet_hour() -> bool:
+    """No background checks at night (MOODLE_QUIET_HOURS="start-end", local time)."""
+    start, _, end = os.environ.get("MOODLE_QUIET_HOURS", "0-6").partition("-")
+    if not (start.isdigit() and end.isdigit()):
+        return False
+    _ensure_tz()
+    return int(start) <= timeutil.now().hour < int(end)
+
+
 async def watcher_loop() -> None:
     """Background task polling Moodle every WATCH_INTERVAL_MIN minutes."""
-    if not is_enabled():
-        log.info("Moodle watcher disabled (no NTFY_TOPIC or WHATSAPP_PHONE/CALLMEBOT_APIKEY set).")
-        return
+    while not is_enabled():  # the account may be added later from the control page
+        await asyncio.sleep(60)
 
     _, _, _, interval_min = _cfg()
     ping_on_start = os.environ.get("SEND_STARTUP_PING", "").strip().lower() in ("1", "true", "yes")
@@ -733,11 +743,16 @@ async def watcher_loop() -> None:
     # Short initial delay so server startup finishes cleanly
     await asyncio.sleep(5)
     first = True
+    warned = False
     while True:
         try:
-            res = await run_check_once(send_startup_ping=first and ping_on_start)
-            log.info("Watcher check result: %s", res)
-            first = False
+            if not _is_quiet_hour():
+                res = await run_check_once(send_startup_ping=first and ping_on_start)
+                log.info("Watcher check result: %s", res)
+                first = warned = False
         except Exception as exc:
             log.exception("Watcher check error: %s", exc)
+            if not warned and getattr(exc, "errorcode", "") in ("badlogin", "nologin", "loginfailed", "loginpage"):
+                warned = True
+                await send_all("تعذر الدخول إلى المودل. تحقق من اسم المستخدم وكلمة المرور.", title="مراقب المودل — توقف", priority=4)
         await asyncio.sleep(interval_min * 60)

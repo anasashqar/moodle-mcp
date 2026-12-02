@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مساعد المودل</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap">
+<style>
+  :root { --green: #1d3024; --white: #fff; --soft: #f8fafc; --line: #e2e8f0; --muted: #64748b; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: var(--soft); color: var(--green); font: 16px/1.7 "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif; }
+  main { width: 100%; max-width: 940px; min-height: 540px; display: grid; grid-template-columns: 1fr 1fr; background: var(--white); border: 1px solid var(--line); border-radius: 32px; overflow: hidden; }
+  .panel { display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 40px 48px; min-width: 0; }
+  .brand { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 40px 24px; color: var(--white); text-align: center; background: radial-gradient(circle at 15% 0, rgb(255 255 255 / .14), transparent 55%), var(--green); }
+  .logo { width: 160px; height: 160px; padding: 8px; background: var(--white); border-radius: 34px; margin-bottom: 18px; }
+  .logo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; border-radius: 27px; display: block; }
+  h1 { font-size: 32px; line-height: 1.3; }
+  #state { opacity: .8; }
+  svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  form { display: grid; gap: 12px; }
+  .field { display: flex; align-items: center; gap: 12px; background: var(--soft); border: 1px solid var(--line); border-radius: 18px; padding: 0 18px; color: var(--muted); }
+  .field:focus-within { border-color: var(--green); }
+  input { flex: 1; min-width: 0; width: 100%; font: inherit; color: var(--green); background: none; border: 0; outline: 0; padding: 18px 0; text-align: center; }
+  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
+  button:disabled { opacity: .55; cursor: wait; }
+  :focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+  input:focus-visible { outline: 0; }
+  .eye { display: flex; color: var(--muted); border-radius: 8px; }
+  .main { display: flex; align-items: center; gap: 16px; width: 100%; padding: 14px 16px; background: var(--green); color: var(--white); border-radius: 20px; font-size: 19px; font-weight: 700; }
+  .main span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 15px; background: rgb(255 255 255 / .14); }
+  nav { display: grid; justify-items: start; gap: 2px; margin-top: 14px; }
+  .link { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-radius: 8px; color: var(--muted); }
+  .link:hover { color: var(--green); }
+  #share { display: grid; gap: 8px; }
+  .row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .row b { min-width: 64px; font-weight: 500; }
+  .row code { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: ltr; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 5px 10px; font-size: 13px; }
+  .row button { display: flex; padding: 6px; border-radius: 8px; }
+  #note { min-height: 1.7em; text-align: center; font-weight: 500; }
+  @media (max-width: 720px) {
+    main { grid-template-columns: 1fr; border-radius: 24px; }
+    .brand { order: -1; padding: 28px 20px; }
+    .logo { width: 116px; height: 116px; border-radius: 28px; margin-bottom: 8px; }
+    .logo img { border-radius: 21px; }
+    .panel { padding: 24px 20px; }
+  }
+</style>
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="5"/><path d="m11.5 11.5 8-8M16 7l3 3"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-in" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12A9 9 0 0 1 18.500 5.8L21 8M21 3v5h-5M3 21v-5h5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.300 21a2 2 0 0 0 3.400 0"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.500.5l3-3a5 5 0 0 0-7-7l-1.700 1.700M14 11a5 5 0 0 0-7.500-.5l-3 3a5 5 0 0 0 7 7l1.700-1.700"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+</svg>
+
+<main>
+  <div class="panel">
+    <form id="form">
+      <label class="field" data-local hidden><svg><use href="#i-user"/></svg><input id="user" placeholder="اسم المستخدم" aria-label="اسم المستخدم" autocomplete="username" dir="auto"></label>
+      <div class="field" data-local hidden><svg><use href="#i-key"/></svg><input id="pass" type="password" placeholder="كلمة المرور" aria-label="كلمة المرور" autocomplete="current-password"><button type="button" class="eye" id="eye" aria-label="إظهار كلمة المرور" title="إظهار كلمة المرور"><svg><use href="#i-eye"/></svg></button></div>
+      <button class="main"><span><svg><use href="#i-in"/></svg></span>دخول</button>
+    </form>
+    <p id="note" role="status"></p>
+    <nav>
+      <button class="link" data-act="check" title="يأخذ دقيقتين تقريباً"><svg><use href="#i-sync"/></svg>فحص الجديد</button>
+      <button class="link" data-act="test" title="يرسل تنبيهاً إلى جوالك"><svg><use href="#i-bell"/></svg>إشعار تجريبي</button>
+      <button class="link" id="more" aria-expanded="false"><svg><use href="#i-link"/></svg>الربط</button>
+    </nav>
+    <div id="share" hidden>
+      <div class="row" id="r-topic" hidden><b title="اشترك بها في تطبيق ntfy">الإشعارات</b><code id="topic"></code><button data-copy="topic" aria-label="نسخ" title="نسخ"><svg><use href="#i-copy"/></svg></button></div>
+      <div class="row" id="r-link" hidden><b title="أضفه في Claude كموصل مخصص">Claude</b><code id="link"></code><button data-copy="link" aria-label="نسخ" title="نسخ"><svg><use href="#i-copy"/></svg></button></div>
+      <div class="row" id="r-key" hidden><b title="قيمة MCP_SECRET عند الاستضافة">المفتاح</b><code>••••••••••••</code><button data-copy="key" aria-label="نسخ" title="نسخ"><svg><use href="#i-copy"/></svg></button></div>
+    </div>
+  </div>
+  <div class="brand">
+    <div class="logo"><img id="avatar" alt=""></div>
+    <h1>مساعد المودل</h1>
+    <p id="state">تسجيل الدخول</p>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const base = location.pathname.replace(/\/ui\/?$/, "");
+const values = {};
+let local = false, saved = false;
+const errors = { badlogin: "اسم المستخدم أو كلمة المرور غير صحيحة", blocked: "الدخول موقوف مؤقتاً", nologin: "أضف الحساب أولاً", network: "المودل لا يستجيب", input: "أكمل الحقلين" };
+
+$("avatar").src = base + "/avatar";
+const note = (text) => ($("note").textContent = text);
+
+async function call(path, body) {
+  const res = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  return res.json();
+}
+
+async function busy(work) {
+  const all = document.querySelectorAll("button");
+  all.forEach((b) => (b.disabled = true));
+  note("لحظة…");
+  try { await work(); } catch { note("تعذر التنفيذ"); }
+  all.forEach((b) => (b.disabled = false));
+}
+
+const actions = {
+  check: async () => {
+    const r = await call("/watch/check");
+    note({ no_changes: "لا جديد", notified: "وصلك إشعار بالجديد", initialized: "بدأت المراقبة" }[r.status] || "تعذر الفحص");
+  },
+  test: async () => note((await call("/watch/test")).ok ? "أُرسل" : "لم يُرسل"),
+};
+document.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => busy(actions[b.dataset.act])));
+
+$("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const username = $("user").value.trim(), password = $("pass").value;
+  if (local && !password && !saved) return note(errors.input);
+  busy(async () => {
+    const r = local && password ? await call("/api/account", { username, password }) : await call("/api/login");
+    if (r.ok) { $("pass").value = ""; saved = true; $("pass").placeholder = "كلمة المرور محفوظة"; }
+    $("state").textContent = r.ok ? "متصل" : "غير متصل";
+    note(r.ok ? "تم الدخول" : errors[r.code] || "تعذر الدخول");
+  });
+});
+
+$("eye").addEventListener("click", () => ($("pass").type = $("pass").type === "password" ? "text" : "password"));
+$("more").addEventListener("click", () => {
+  $("share").hidden = !$("share").hidden;
+  $("more").setAttribute("aria-expanded", String(!$("share").hidden));
+});
+document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(values[b.dataset.copy]); note("نُسخ"); } catch { note("تعذر النسخ"); }
+}));
+
+fetch(base + "/api/info").then((r) => r.json()).then((info) => {
+  local = info.local;
+  saved = info.has_password;
+  document.querySelectorAll("[data-local]").forEach((el) => (el.hidden = !local));
+  $("user").value = info.username || "";
+  if (saved) $("pass").placeholder = "كلمة المرور محفوظة";
+  for (const k of ["topic", "link", "key"]) {
+    if (!info[k]) continue;
+    values[k] = info[k];
+    $("r-" + k).hidden = false;
+    if (k !== "key") $(k).textContent = info[k];
+  }
+}).catch(() => note("تعذر الاتصال"));
+</script>
+</body>
+</html>

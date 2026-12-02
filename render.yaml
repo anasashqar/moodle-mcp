@@ -9,9 +9,13 @@ services:
         value: "10000"
       - key: MOODLE_URL
         sync: false
-      - key: MOODLE_TOKEN
+      - key: MOODLE_USERNAME
+        sync: false
+      - key: MOODLE_PASSWORD
         sync: false
       - key: MOODLE_TIMEZONE
         value: Asia/Gaza
       - key: MCP_SECRET
+        sync: false
+      - key: NTFY_TOPIC
         sync: false

@@ -1,46 +1,33 @@
-# moodle-mcp — مراقب ومساعد المودل
+# moodle-mcp — مساعد ومراقب المودل
 
-مشروع بسيط يربط حسابك في **Moodle** بالذكاء الاصطناعي (**Claude**) وبإشعارات جوالك الفورية (**ntfy** أو **واتساب**) على السحابة 24/7 — بدون ما تحتاج يكون الكمبيوتر شغّال.
+يربط حسابك في **Moodle** بـ **Claude** ويرسل لجوالك إشعاراً بالجديد. يدخل الموقع بجلسة ويب عادية، فلا يحتاج توكن ولا خدمات الويب.
 
-## شو بسوّي المشروع؟
-1. **رابط Remote MCP لتطبيق Claude (ويب وأندرويد):**
-   تسأل Claude مباشرة عن مساقاتك، الواجبات، الامتحانات، العلامات، السلايدات، والرسائل عبر:
-   `https://<your-host>/<MCP_SECRET>/mcp`
-2. **مراقب تلقائي للمودل (كل 15 دقيقة):**
-   يفحص كل مساقاتك ويبعتلك إشعار فوري على **ntfy** (و/أو **واتساب عبر CallMeBot**) عند أي تغيير حقيقي:
-   * محاضرة، واجب، اختبار، ملف، أو رابط جديد (أو تعديل موعد/اسم/وصف/حذف).
-   * علامة جديدة أو ملاحظة من دكتور.
-   * إعلان أو منشور في المنتديات، أو رسالة خاصة من دكتور، أو إشعار جديد.
-   * تذكير تلقائي قبل 24 ساعة وقبل ساعتين من أي موعد قادم.
-3. **نقاط HTTP مساعدة:**
-   * `GET /health` ← فحص الحالة (وإبقاء السيرفر صاحي عبر `cron-job.org`).
-   * `POST /<MCP_SECRET>/watch/test` ← إرسال إشعار تجريبي فوري.
-   * `POST /<MCP_SECRET>/watch/check` ← تشغيل فحص فوري للمودل.
-   * `POST /<MCP_SECRET>/tool/<tool_name>` ← استدعاء أي أداة مودل مباشرة عبر JSON.
+> استخدمه على حسابك فقط، وراجع تعليمات جامعتك بخصوص الوصول الآلي.
 
-## الملفات
-* `server.py` — السيرفر الرئيسي (Streamable HTTP MCP + نقاط الفحص والاختبار).
-* `watcher.py` — المراقب الخلفي وإرسال التنبيهات عبر `ntfy` و `CallMeBot`.
-* `Dockerfile` & `requirements.txt` — جاهز للنشر مباشرة على **Hugging Face Spaces** أو **Render**.
-* `render.yaml` — إعداد سريع للنشر على Render.
-* `.env.example` — نموذج متغيرات البيئة (بدون أي أسرار).
+## التشغيل على جهازك
+1. ثبّت المكتبة: `uv tool install git+https://github.com/Ilya-Grigoryev/moodle-student-mcp` (أو `pip install -r requirements.txt`).
+2. انسخ `.env.example` إلى `.env` وضع رابط المودل في `MOODLE_URL`.
+3. شغّل `start.bat`، ثم أدخل حسابك في الصفحة التي تُفتح.
 
-## متغيرات البيئة (Secrets)
-أضفها في إعدادات الاستضافة (لا تحطها داخل الكود أبداً):
+## التشغيل عن بعد (Render)
+1. من Render: **New → Blueprint** واختر المستودع (`render.yaml` جاهز).
+2. أدخل الأسرار: `MOODLE_URL`، `MOODLE_USERNAME`، `MOODLE_PASSWORD`، `MCP_SECRET` (16 حرفاً على الأقل)، `NTFY_TOPIC`.
+3. الصفحة: `https://<host>/<MCP_SECRET>/ui` ورابط Claude: `https://<host>/<MCP_SECRET>/mcp`
+4. الخطة المجانية تنام بعد 15 دقيقة بلا زيارات: أضف `https://<host>/health` في [cron-job.org](https://cron-job.org) كل 10 دقائق.
 
+## ما يقدّمه
+المساقات ومحتواها، المواعيد والتقويم، الملفات، العلامات، الواجبات، الإشعارات والرسائل، ومراقب يفحص كل ساعة (ويتوقف 12–6 ليلاً).
+مراجعة أسئلة الاختبارات غير متاحة بهذه الطريقة. فتح ملف أو نشاط يُسجَّل في المودل كأنك فتحته.
+
+## الإعدادات
 | المتغير | الوظيفة |
 |---|---|
-| `MOODLE_URL` | رابط مودل الجامعة (مثل `https://moodle.alazhar.edu.ps`) |
-| `MOODLE_TOKEN` | توكن المودل الخاص بحسابك |
-| `MOODLE_TIMEZONE` | المنطقة الزمنية (الافتراضي `Asia/Gaza`) |
-| `MCP_SECRET` | كلمة سر عشوائية طويلة لحماية الرابط |
-| `NTFY_TOPIC` | اسم قناتك السرية في تطبيق `ntfy` |
-| `WATCH_INTERVAL_MIN` | مدة الفحص بالدقائق (الافتراضي `15`) |
-| `WHATSAPP_PHONE` | *(اختياري)* رقم الواتساب مع مقدمة الدولة لـ CallMeBot |
-| `CALLMEBOT_APIKEY` | *(اختياري)* مفتاح CallMeBot |
+| `MOODLE_URL` | رابط المودل |
+| `MOODLE_USERNAME` / `MOODLE_PASSWORD` | حسابك (سر) |
+| `MCP_SECRET` | مفتاح الرابط الخاص |
+| `NTFY_TOPIC` | قناة الإشعارات السرية في `ntfy` |
+| `WATCH_INTERVAL_MIN` | مدة الفحص (الحد الأدنى 60) |
+| `MOODLE_QUIET_HOURS` | ساعات التوقف (الافتراضي `0-6`) |
+| `WHATSAPP_PHONE` / `CALLMEBOT_APIKEY` | اختياري |
 
-## التشغيل السريع على Hugging Face Spaces
-1. أنشئ Docker Space (Blank) واختر خطة `CPU basic` المجانية.
-2. ارفع: `Dockerfile`، `requirements.txt`، `server.py`، `watcher.py`.
-3. أضف المتغيرات في **Settings → Secrets**.
-4. أضف رابط `https://<your-space>.hf.space/health` في [cron-job.org](https://cron-job.org) كل 12–24 ساعة ليظل صاحي دائماً.
+يعتمد على [moodle-student-mcp](https://github.com/Ilya-Grigoryev/moodle-student-mcp) (MIT).
