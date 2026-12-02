@@ -225,15 +225,25 @@ def _cfg() -> tuple[str, str, str, int]:
     return phone, apikey, ntfy_topic, interval_min
 
 
+def _telegram_cfg() -> tuple[str, str]:
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    return token, chat_id
+
+
 def is_enabled() -> bool:
     phone, apikey, ntfy_topic, _ = _cfg()
-    has_channel = bool((phone and apikey) or ntfy_topic)
+    tg_token, tg_chat_id = _telegram_cfg()
+    has_channel = bool((tg_token and tg_chat_id) or (phone and apikey) or ntfy_topic)
     return bool(has_channel and moodle_session.is_configured())
 
 
 def active_channels() -> list[str]:
     phone, apikey, ntfy_topic, _ = _cfg()
+    tg_token, tg_chat_id = _telegram_cfg()
     ch: list[str] = []
+    if tg_token and tg_chat_id:
+        ch.append("telegram")
     if ntfy_topic:
         ch.append("ntfy")
     if phone and apikey:
@@ -332,15 +342,72 @@ async def send_ntfy(
     return True, info
 
 
+def _md_to_tg_html(text: str) -> str:
+    escaped = htmllib.escape(text, quote=False)
+    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escaped)
+
+
+async def send_telegram(
+    text: str,
+    title: str = "المودل — تحديث جديد",
+    click_url: str | None = None,
+) -> tuple[bool, str]:
+    """Send an instant notification via Telegram Bot API (free, no shared-IP limits)."""
+    token, chat_id = _telegram_cfg()
+    if not token or not chat_id:
+        return False, "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not set"
+
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    chunks = _split_chunks(text, max_len=3500)
+    last_info = ""
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        for idx, chunk in enumerate(chunks):
+            body_html = _md_to_tg_html(chunk)
+            if idx == 0 and title:
+                msg_html = f"<b>{htmllib.escape(title, quote=False)}</b>\n\n{body_html}"
+            else:
+                msg_html = body_html
+            if idx + 1 == len(chunks) and click_url:
+                safe_url = htmllib.escape(click_url, quote=True)
+                msg_html += f'\n\n<a href="{safe_url}">فتح في المودل</a>'
+
+            payload: dict[str, Any] = {
+                "chat_id": chat_id,
+                "text": msg_html,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+            }
+            resp = await client.post(url, json=payload)
+            if resp.status_code != 200:
+                plain = f"{title}\n\n{chunk}" if idx == 0 and title else chunk
+                if idx + 1 == len(chunks) and click_url:
+                    plain += f"\n\n{click_url}"
+                resp = await client.post(
+                    url,
+                    json={"chat_id": chat_id, "text": plain, "disable_web_page_preview": True},
+                )
+            last_info = f"HTTP {resp.status_code}: {resp.text[:200]}"
+            if resp.status_code != 200:
+                log.warning("Telegram send failed (%d/%d): %s", idx + 1, len(chunks), last_info)
+                return False, last_info
+            if idx + 1 < len(chunks):
+                await asyncio.sleep(0.5)
+    return True, last_info
+
+
 async def send_all(
     text: str,
     title: str = "المودل — تحديث جديد",
     priority: int = 3,
     click_url: str | None = None,
 ) -> dict[str, Any]:
-    """Deliver alert to all configured channels (ntfy and/or WhatsApp)."""
+    """Deliver alert to all configured channels (Telegram, ntfy, and/or WhatsApp)."""
     phone, apikey, topic, _ = _cfg()
+    tg_token, tg_chat_id = _telegram_cfg()
     results: dict[str, Any] = {}
+    if tg_token and tg_chat_id:
+        ok, info = await send_telegram(text, title=title, click_url=click_url)
+        results["telegram"] = {"ok": ok, "info": info}
     if topic:
         ok, info = await send_ntfy(text, title=title, priority=priority, click_url=click_url)
         results["ntfy"] = {"ok": ok, "info": info}

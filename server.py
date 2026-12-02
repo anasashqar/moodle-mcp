@@ -130,13 +130,13 @@ async def watch_check(_: Request) -> JSONResponse:
 
 
 async def watch_test(_: Request) -> JSONResponse:
-    """Send a test alert to all configured channels (ntfy and/or WhatsApp)."""
+    """Send a test alert to all configured channels (Telegram, ntfy, and/or WhatsApp)."""
     res = await watcher.send_all(
         "الاتصال يعمل بنجاح — ستصلك التنبيهات هنا تلقائياً عند أي جديد في مساقاتك.",
         title="مراقب المودل — اختبار",
         priority=3,
     )
-    ok = bool(res) and all(v.get("ok") for v in res.values())
+    ok = bool(res) and any(v.get("ok") for v in res.values())
     return JSONResponse({"ok": ok, "delivery": res}, status_code=200 if ok else 400)
 
 
