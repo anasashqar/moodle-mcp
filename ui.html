@@ -4,45 +4,262 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>مساعد المودل</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
 <style>
-  :root { --green: #1d3024; --white: #fff; --soft: #f8fafc; --line: #e2e8f0; --muted: #64748b; }
+  :root {
+    --green: #1d3024;
+    --green-2: #274131;
+    --accent: #16a34a;
+    --white: #ffffff;
+    --bg: #f2f5f3;
+    --soft: #f7f9f8;
+    --line: #e3e8e5;
+    --muted: #64748b;
+    --err-bg: #fef2f2;
+    --err-fg: #b91c1c;
+    --ok-bg: #ecfdf5;
+    --ok-fg: #15803d;
+  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   [hidden] { display: none !important; }
-  body { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: var(--soft); color: var(--green); font: 16px/1.7 "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif; }
-  main { width: 100%; max-width: 940px; min-height: 540px; display: grid; grid-template-columns: 1fr 1fr; background: var(--white); border: 1px solid var(--line); border-radius: 32px; overflow: hidden; }
-  .panel { display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 40px 48px; min-width: 0; }
-  .brand { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 40px 24px; color: var(--white); text-align: center; background: radial-gradient(circle at 15% 0, rgb(255 255 255 / .14), transparent 55%), var(--green); }
-  .logo { width: 160px; height: 160px; padding: 8px; background: var(--white); border-radius: 34px; margin-bottom: 18px; }
-  .logo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; border-radius: 27px; display: block; }
-  h1 { font-size: 32px; line-height: 1.3; }
-  #state { opacity: .8; }
-  svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  form { display: grid; gap: 12px; }
-  .field { display: flex; align-items: center; gap: 12px; background: var(--soft); border: 1px solid var(--line); border-radius: 18px; padding: 0 18px; color: var(--muted); }
-  .field:focus-within { border-color: var(--green); }
-  input { flex: 1; min-width: 0; width: 100%; font: inherit; color: var(--green); background: none; border: 0; outline: 0; padding: 18px 0; text-align: center; }
-  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; }
+  body {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: radial-gradient(circle at 20% 10%, #ffffff 0%, var(--bg) 70%);
+    color: var(--green);
+    font: 15px/1.65 "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  }
+  main {
+    width: 100%;
+    max-width: 900px;
+    min-height: 520px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 28px;
+    overflow: hidden;
+    box-shadow: 0 22px 60px rgba(23, 39, 29, .09), 0 2px 8px rgba(23, 39, 29, .04);
+  }
+  .panel {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+    padding: 38px 40px;
+    min-width: 0;
+  }
+  .brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 40px 28px;
+    color: var(--white);
+    text-align: center;
+    background:
+      radial-gradient(circle at 20% 0%, rgba(255, 255, 255, .14), transparent 55%),
+      linear-gradient(160deg, var(--green-2) 0%, #15241b 100%);
+  }
+  .logo {
+    width: 148px;
+    height: 148px;
+    padding: 7px;
+    background: rgba(255, 255, 255, .96);
+    border-radius: 32px;
+    margin-bottom: 6px;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, .24);
+  }
+  .logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 30%;
+    border-radius: 26px;
+    display: block;
+  }
+  h1 { font-size: 28px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
+  #state {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    background: rgba(255, 255, 255, .12);
+    color: rgba(255, 255, 255, .92);
+  }
+  #state::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .45);
+  }
+  #state[data-ok="1"] {
+    background: rgba(34, 197, 94, .2);
+    color: #dcfce7;
+  }
+  #state[data-ok="1"]::before {
+    background: #4ade80;
+    box-shadow: 0 0 0 3px rgba(74, 222, 128, .25);
+  }
+  svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.85;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  form { display: grid; gap: 10px; min-width: 0; }
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--soft);
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    padding: 0 14px;
+    color: var(--muted);
+    transition: border-color .15s, background .15s;
+  }
+  .field:focus-within { border-color: var(--green); background: var(--white); }
+  input {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    font: inherit;
+    color: var(--green);
+    background: none;
+    border: 0;
+    outline: 0;
+    padding: 14px 0;
+    text-align: center;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; transition: .15s ease; }
   button:disabled { opacity: .55; cursor: wait; }
-  :focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
   input:focus-visible { outline: 0; }
-  .eye { display: flex; color: var(--muted); border-radius: 8px; }
-  .main { display: flex; align-items: center; gap: 16px; width: 100%; padding: 14px 16px; background: var(--green); color: var(--white); border-radius: 20px; font-size: 19px; font-weight: 700; }
-  .main span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 15px; background: rgb(255 255 255 / .14); }
-  nav { display: grid; justify-items: start; gap: 2px; margin-top: 14px; }
-  .link { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-radius: 8px; color: var(--muted); }
-  .link:hover { color: var(--green); }
-  #share { display: grid; gap: 8px; }
-  .row { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-  .row b { min-width: 64px; font-weight: 500; }
-  .row code { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: ltr; text-align: left; background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 5px 10px; font-size: 13px; }
-  .row button { display: flex; padding: 6px; border-radius: 8px; }
-  #note { min-height: 1.7em; text-align: center; font-weight: 500; }
-  @media (max-width: 720px) {
-    main { grid-template-columns: 1fr; border-radius: 24px; }
+  .eye { display: flex; padding: 6px; color: var(--muted); border-radius: 8px; }
+  .eye:hover { color: var(--green); }
+  .main {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+    padding: 13px 18px;
+    background: var(--green);
+    color: var(--white);
+    border-radius: 16px;
+    font-size: 17px;
+    font-weight: 700;
+    box-shadow: 0 8px 20px rgba(29, 48, 36, .16);
+  }
+  .main:hover:not(:disabled) { background: var(--green-2); transform: translateY(-1px); }
+  .main:active:not(:disabled) { transform: translateY(0); }
+  .main span {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: rgba(255, 255, 255, .14);
+  }
+  #note {
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 12px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: center;
+    color: var(--muted);
+  }
+  #note:empty { padding: 0; }
+  #note[data-kind="ok"] { background: var(--ok-bg); color: var(--ok-fg); }
+  #note[data-kind="err"] { background: var(--err-bg); color: var(--err-fg); }
+  #note[data-kind="busy"] { background: var(--soft); color: var(--muted); }
+  nav { display: grid; gap: 8px; min-width: 0; }
+  .link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 15px;
+    border-radius: 14px;
+    background: var(--soft);
+    border: 1px solid var(--line);
+    color: var(--green);
+    font-weight: 500;
+    text-align: right;
+  }
+  .link svg { color: var(--muted); transition: color .15s; }
+  .link:hover:not(:disabled) { background: var(--white); border-color: #c7d2cc; box-shadow: 0 4px 12px rgba(29, 48, 36, .05); }
+  .link:hover:not(:disabled) svg { color: var(--green); }
+  .link .sub { margin-right: auto; font-size: 12px; color: var(--muted); font-weight: 400; }
+  #share {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px;
+    background: var(--soft);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    font-size: 13px;
+  }
+  .row b { min-width: 66px; flex: none; font-weight: 600; color: var(--green); }
+  .row code {
+    flex: 1;
+    min-width: 0;
+    width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    direction: ltr;
+    text-align: left;
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 6px 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    color: #334155;
+  }
+  .row button {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--white);
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .row button:hover { border-color: var(--green); color: var(--green); }
+  @media (max-width: 760px) {
+    body { padding: 14px; }
+    main { grid-template-columns: minmax(0, 1fr); border-radius: 22px; min-height: 0; }
     .brand { order: -1; padding: 28px 20px; }
-    .logo { width: 116px; height: 116px; border-radius: 28px; margin-bottom: 8px; }
-    .logo img { border-radius: 21px; }
+    .logo { width: 112px; height: 112px; border-radius: 26px; margin-bottom: 2px; }
+    .logo img { border-radius: 20px; }
     .panel { padding: 24px 20px; }
   }
 </style>
@@ -53,9 +270,9 @@
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="5"/><path d="m11.5 11.5 8-8M16 7l3 3"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   <symbol id="i-in" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></symbol>
-  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12A9 9 0 0 1 18.500 5.8L21 8M21 3v5h-5M3 21v-5h5"/></symbol>
-  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.300 21a2 2 0 0 0 3.400 0"/></symbol>
-  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.500.5l3-3a5 5 0 0 0-7-7l-1.700 1.700M14 11a5 5 0 0 0-7.500-.5l-3 3a5 5 0 0 0 7 7l1.700-1.700"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12A9 9 0 0 1 18.5 5.8L21 8M21 3v5h-5M3 21v-5h5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a2 2 0 0 0 3.4 0"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
 </svg>
 
@@ -68,13 +285,13 @@
     </form>
     <p id="note" role="status"></p>
     <nav>
-      <button class="link" data-act="check" title="يأخذ دقيقتين تقريباً"><svg><use href="#i-sync"/></svg>فحص الجديد</button>
-      <button class="link" data-act="test" title="يرسل تنبيهاً إلى جوالك"><svg><use href="#i-bell"/></svg>إشعار تجريبي</button>
-      <button class="link" id="more" aria-expanded="false"><svg><use href="#i-link"/></svg>الربط</button>
+      <button class="link" data-act="check" title="يأخذ دقيقتين تقريباً"><svg><use href="#i-sync"/></svg>فحص الجديد<span class="sub">دقيقتين</span></button>
+      <button class="link" data-act="test" title="يرسل تنبيهاً إلى جوالك"><svg><use href="#i-bell"/></svg>إشعار تجريبي<span class="sub">تليجرام</span></button>
+      <button class="link" id="more" aria-expanded="false"><svg><use href="#i-link"/></svg>الربط<span class="sub">الروابط والمفاتيح</span></button>
     </nav>
     <div id="share" hidden>
-      <div class="row" id="r-topic" hidden><b title="اشترك بها في تطبيق ntfy">الإشعارات</b><code id="topic"></code><button data-copy="topic" aria-label="نسخ" title="نسخ"><svg><use href="#i-copy"/></svg></button></div>
       <div class="row" id="r-link" hidden><b title="أضفه في Claude كموصل مخصص">Claude</b><code id="link"></code><button data-copy="link" aria-label="نسخ" title="نسخ"><svg><use href="#i-copy"/></svg></button></div>
+      <div class="row" id="r-topic" hidden><b title="قناة ntfy الاحتياطية">ntfy</b><code id="topic"></code><button data-copy="topic" aria-label="نسخ" title="نسخ"><svg><use href="#i-copy"/></svg></button></div>
       <div class="row" id="r-key" hidden><b title="قيمة MCP_SECRET عند الاستضافة">المفتاح</b><code>••••••••••••</code><button data-copy="key" aria-label="نسخ" title="نسخ"><svg><use href="#i-copy"/></svg></button></div>
     </div>
   </div>
@@ -92,7 +309,12 @@ let local = false, saved = false;
 const errors = { badlogin: "اسم المستخدم أو كلمة المرور غير صحيحة", blocked: "الدخول موقوف مؤقتاً", nologin: "أضف الحساب أولاً", network: "المودل لا يستجيب", input: "أكمل الحقلين" };
 
 $("avatar").src = base + "/avatar";
-const note = (text) => ($("note").textContent = text);
+const note = (text, kind = "") => {
+  const el = $("note");
+  el.textContent = text;
+  if (kind) el.dataset.kind = kind;
+  else delete el.dataset.kind;
+};
 
 async function call(path, body) {
   const res = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -102,29 +324,34 @@ async function call(path, body) {
 async function busy(work) {
   const all = document.querySelectorAll("button");
   all.forEach((b) => (b.disabled = true));
-  note("لحظة…");
-  try { await work(); } catch { note("تعذر التنفيذ"); }
+  note("لحظة…", "busy");
+  try { await work(); } catch { note("تعذر التنفيذ", "err"); }
   all.forEach((b) => (b.disabled = false));
 }
 
 const actions = {
   check: async () => {
     const r = await call("/watch/check");
-    note({ no_changes: "لا جديد", notified: "وصلك إشعار بالجديد", initialized: "بدأت المراقبة" }[r.status] || "تعذر الفحص");
+    const msg = { no_changes: "لا جديد", notified: "وصلك إشعار بالجديد", initialized: "بدأت المراقبة" }[r.status];
+    note(msg || "تعذر الفحص", msg ? "ok" : "err");
   },
-  test: async () => note((await call("/watch/test")).ok ? "أُرسل" : "لم يُرسل"),
+  test: async () => {
+    const r = await call("/watch/test");
+    note(r.ok ? "تم إرسال الإشعار بنجاح" : "لم يُرسل الإشعار", r.ok ? "ok" : "err");
+  },
 };
 document.querySelectorAll("[data-act]").forEach((b) => b.addEventListener("click", () => busy(actions[b.dataset.act])));
 
 $("form").addEventListener("submit", (e) => {
   e.preventDefault();
   const username = $("user").value.trim(), password = $("pass").value;
-  if (local && !password && !saved) return note(errors.input);
+  if (local && !password && !saved) return note(errors.input, "err");
   busy(async () => {
     const r = local && password ? await call("/api/account", { username, password }) : await call("/api/login");
     if (r.ok) { $("pass").value = ""; saved = true; $("pass").placeholder = "كلمة المرور محفوظة"; }
     $("state").textContent = r.ok ? "متصل" : "غير متصل";
-    note(r.ok ? "تم الدخول" : errors[r.code] || "تعذر الدخول");
+    $("state").dataset.ok = r.ok ? "1" : "0";
+    note(r.ok ? "تم الدخول بنجاح" : errors[r.code] || "تعذر الدخول", r.ok ? "ok" : "err");
   });
 });
 
@@ -134,7 +361,7 @@ $("more").addEventListener("click", () => {
   $("more").setAttribute("aria-expanded", String(!$("share").hidden));
 });
 document.querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText(values[b.dataset.copy]); note("نُسخ"); } catch { note("تعذر النسخ"); }
+  try { await navigator.clipboard.writeText(values[b.dataset.copy]); note("تم النسخ", "ok"); } catch { note("تعذر النسخ", "err"); }
 }));
 
 fetch(base + "/api/info").then((r) => r.json()).then((info) => {
@@ -149,7 +376,7 @@ fetch(base + "/api/info").then((r) => r.json()).then((info) => {
     $("r-" + k).hidden = false;
     if (k !== "key") $(k).textContent = info[k];
   }
-}).catch(() => note("تعذر الاتصال"));
+}).catch(() => note("تعذر الاتصال", "err"));
 </script>
 </body>
 </html>
