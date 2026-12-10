@@ -157,11 +157,10 @@ async def api_info(request: Request) -> JSONResponse:
         "username": os.environ.get("MOODLE_USERNAME", ""),
         "has_password": bool(os.environ.get("MOODLE_PASSWORD")),
         "topic": os.environ.get("NTFY_TOPIC", ""),
+        "link": f"{str(request.base_url).rstrip('/')}{PREFIX}/mcp",
     }
     if LOCAL:
         info["key"] = os.environ.get("MCP_SECRET", "")
-    else:
-        info["link"] = f"{str(request.base_url).rstrip('/')}{PREFIX}/mcp"
     return JSONResponse(info)
 
 

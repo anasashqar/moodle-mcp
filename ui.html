@@ -65,13 +65,21 @@
       linear-gradient(160deg, var(--green-2) 0%, #15241b 100%);
   }
   .logo {
+    display: grid;
+    place-items: center;
     width: 148px;
     height: 148px;
     padding: 7px;
     background: rgba(255, 255, 255, .96);
+    color: var(--green);
     border-radius: 32px;
     margin-bottom: 6px;
     box-shadow: 0 14px 32px rgba(0, 0, 0, .24);
+  }
+  #avatar-fallback {
+    width: 72px;
+    height: 72px;
+    stroke-width: 1.6;
   }
   .logo img {
     width: 100%;
@@ -286,17 +294,24 @@
     <p id="note" role="status"></p>
     <nav>
       <button class="link" data-act="check" title="يأخذ دقيقتين تقريباً"><svg><use href="#i-sync"/></svg>فحص الجديد<span class="sub">دقيقتين</span></button>
-      <button class="link" data-act="test" title="يرسل تنبيهاً إلى جوالك"><svg><use href="#i-bell"/></svg>إشعار تجريبي<span class="sub">تليجرام</span></button>
+      <button class="link" data-act="test" title="يرسل تنبيهاً تجريبياً لقنوات الإشعارات المفعّلة"><svg><use href="#i-bell"/></svg>إشعار تجريبي<span class="sub">الإشعارات</span></button>
       <button class="link" id="more" aria-expanded="false"><svg><use href="#i-link"/></svg>الربط<span class="sub">الروابط والمفاتيح</span></button>
     </nav>
     <div id="share" hidden>
-      <div class="row" id="r-link" hidden><b title="أضفه في Claude كموصل مخصص">Claude</b><code id="link"></code><button data-copy="link" aria-label="نسخ" title="نسخ"><svg><use href="#i-copy"/></svg></button></div>
+      <div class="row" id="r-link" hidden><b title="رابط MCP للربط مع Claude أو أي عميل يدعم MCP">MCP</b><code id="link"></code><button data-copy="link" aria-label="نسخ" title="نسخ"><svg><use href="#i-copy"/></svg></button></div>
       <div class="row" id="r-topic" hidden><b title="قناة ntfy الاحتياطية">ntfy</b><code id="topic"></code><button data-copy="topic" aria-label="نسخ" title="نسخ"><svg><use href="#i-copy"/></svg></button></div>
       <div class="row" id="r-key" hidden><b title="قيمة MCP_SECRET عند الاستضافة">المفتاح</b><code>••••••••••••</code><button data-copy="key" aria-label="نسخ" title="نسخ"><svg><use href="#i-copy"/></svg></button></div>
     </div>
   </div>
   <div class="brand">
-    <div class="logo"><img id="avatar" alt=""></div>
+    <div class="logo">
+      <img id="avatar" alt="" hidden>
+      <svg id="avatar-fallback" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M22 10 12 5 2 10l10 5 10-5Z"/>
+        <path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/>
+        <path d="M22 10v6"/>
+      </svg>
+    </div>
     <h1>مساعد المودل</h1>
     <p id="state">تسجيل الدخول</p>
   </div>
@@ -308,7 +323,9 @@ const values = {};
 let local = false, saved = false;
 const errors = { badlogin: "اسم المستخدم أو كلمة المرور غير صحيحة", blocked: "الدخول موقوف مؤقتاً", nologin: "أضف الحساب أولاً", network: "المودل لا يستجيب", input: "أكمل الحقلين" };
 
-$("avatar").src = base + "/avatar";
+const av = $("avatar");
+av.onload = () => { av.hidden = false; $("avatar-fallback").hidden = true; };
+av.src = base + "/avatar";
 const note = (text, kind = "") => {
   const el = $("note");
   el.textContent = text;

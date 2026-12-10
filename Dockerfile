@@ -8,7 +8,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY server.py watcher.py moodle_session.py ui.html avatar.webp ./
+COPY server.py watcher.py moodle_session.py ui.html ./
 
 ENV HOME=/tmp \
     MOODLE_MCP_STATE_DIR=/tmp/moodle-state \
